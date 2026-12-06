@@ -81,6 +81,21 @@ export class UsersController {
         return this.usersService.findUsersOfOps(isNaN(teamId!) ? undefined : teamId);
     }
 
+    @Get("birthdays")
+    async getUpcomingBirthdays(@CurrentUser() currentUser: ValidatedUser, @Query("days") days?: string) {
+        // Restricted to Super Users for now.
+        if (currentUser.role !== RoleName.SUPER_USER) {
+            throw new ForbiddenException("Birthdays are restricted to Super Users");
+        }
+
+        const parsedDays = days === undefined ? 3 : Number(days);
+        const withinDays = Number.isFinite(parsedDays)
+            ? Math.min(Math.max(Math.trunc(parsedDays), 0), 365)
+            : 3;
+
+        return this.usersService.getUpcomingBirthdays(withinDays);
+    }
+
     @Get(":id")
     @CanRead("master.users")
     async getById(@Param("id", ParseIntPipe) id: number) {
