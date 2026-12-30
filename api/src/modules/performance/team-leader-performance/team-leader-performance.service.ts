@@ -11,8 +11,6 @@ import { timerTrackers } from "@db/schemas/workflow/timer.schema";
 import { TenderListQuery } from "../tender-executive-performance/zod/tender.dto";
 import { TenderOutcomeStatus } from "../tender-executive-performance/zod/stage-performance.type";
 import { users } from "@db/schemas/auth/users.schema";
-import { roles } from "@db/schemas/auth/roles.schema";
-import { RoleName } from "@/common/constants/roles.constant";
 import { StagePerformance } from "../tender-executive-performance/zod/stage-performance.type";
 import { mapStatusToKpi } from "../config/stage-status";
 import type { TenderKpiBucket } from "../tender-executive-performance/zod/tender-buckets.type";
@@ -864,7 +862,7 @@ export class TeamLeaderPerformanceService {
     ---------------------------------------- */
 
         const leader = await this.db
-            .select({ teamId: users.team })
+            .select({ teamId: sql<number | null>`COALESCE(${users.primaryTeamId}, ${users.team})::int` })
             .from(users)
             .where(and(eq(users.id, userId), isNull(users.deletedAt)))
             .limit(1);
@@ -873,7 +871,7 @@ export class TeamLeaderPerformanceService {
         if (!teamId) return [];
 
         /* ----------------------------------------
-       2. Resolve Executive members of the team
+       2. Resolve all members of the TL's main team (any subteam / role)
     ---------------------------------------- */
 
         const members = await this.db
@@ -882,8 +880,7 @@ export class TeamLeaderPerformanceService {
                 name: users.name,
             })
             .from(users)
-            .innerJoin(roles, eq(roles.id, users.roleId))
-            .where(and(eq(users.team, teamId), eq(users.isActive, true), isNull(users.deletedAt), eq(roles.name, RoleName.EXECUTIVE)));
+            .where(and(eq(sql<number>`COALESCE(${users.primaryTeamId}, ${users.team})`, teamId), eq(users.isActive, true), isNull(users.deletedAt)));
 
         if (members.length === 0) return [];
 
@@ -970,6 +967,8 @@ export class TeamLeaderPerformanceService {
             }
         }
 
-        return Array.from(stats.values()).sort((a, b) => b.bid - a.bid || a.name.localeCompare(b.name));
+        return Array.from(stats.values())
+            .filter(row => row.bid > 0)
+            .sort((a, b) => b.bid - a.bid || a.name.localeCompare(b.name));
     }
 }

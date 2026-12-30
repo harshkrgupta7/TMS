@@ -402,7 +402,7 @@ export default function TeamLeaderPerformance() {
                                     {teamMembers.length === 0 ? (
                                         <TableRow>
                                             <TableCell colSpan={5} className="text-center text-muted-foreground py-6">
-                                                No executive members found for this team.
+                                                No team members with bids found for this team in the selected period.
                                             </TableCell>
                                         </TableRow>
                                     ) : (
