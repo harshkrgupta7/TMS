@@ -94,10 +94,7 @@ export interface ExecutiveScoring {
 export interface TeamMemberBidRow {
     id: number;
     name: string;
-    role: string;
-    assigned: number;
     bid: number;
-    assignedValue: number;
     bidValue: number;
     wonValue: number;
     lostValue: number;

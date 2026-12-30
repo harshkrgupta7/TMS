@@ -392,10 +392,7 @@ export default function TeamLeaderPerformance() {
                                 <TableHeader className="bg-muted/50">
                                     <TableRow>
                                         <TableHead>Member</TableHead>
-                                        <TableHead>Role</TableHead>
-                                        <TableHead className="text-right">Tenders Assigned</TableHead>
                                         <TableHead className="text-right">Tenders Bid</TableHead>
-                                        <TableHead className="text-right">Assigned Value</TableHead>
                                         <TableHead className="text-right">Bid Value</TableHead>
                                         <TableHead className="text-right">Won Value</TableHead>
                                         <TableHead className="text-right">Lost Value</TableHead>
@@ -404,7 +401,7 @@ export default function TeamLeaderPerformance() {
                                 <TableBody>
                                     {teamMembers.length === 0 ? (
                                         <TableRow>
-                                            <TableCell colSpan={8} className="text-center text-muted-foreground py-6">
+                                            <TableCell colSpan={5} className="text-center text-muted-foreground py-6">
                                                 No executive members found for this team.
                                             </TableCell>
                                         </TableRow>
@@ -412,10 +409,7 @@ export default function TeamLeaderPerformance() {
                                         teamMembers.map(member => (
                                             <TableRow key={member.id}>
                                                 <TableCell className="font-medium">{member.name}</TableCell>
-                                                <TableCell>{member.role}</TableCell>
-                                                <TableCell className="text-right">{member.assigned}</TableCell>
                                                 <TableCell className="text-right font-semibold">{member.bid}</TableCell>
-                                                <TableCell className="text-right">{formatCurrency(member.assignedValue)}</TableCell>
                                                 <TableCell className="text-right font-semibold">{formatCurrency(member.bidValue)}</TableCell>
                                                 <TableCell className="text-right font-semibold text-emerald-600">{formatCurrency(member.wonValue)}</TableCell>
                                                 <TableCell className="text-right font-semibold text-red-600">{formatCurrency(member.lostValue)}</TableCell>
