@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 /* UI Components */
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,7 +8,8 @@ import { Separator } from "@/components/ui/separator";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { usePerformanceOutcomes, useStageMatrix, useTeamMemberBids } from "@/hooks/api/useTeamLeaderPerformance";
-import type { StageMatrixDrilldownItem } from "./helpers/team-leader.types";
+import type { StageMatrixDrilldownItem, TeamMemberTenderRow } from "./helpers/team-leader.types";
+import { ScoreDrilldownPopover } from "../tender-executive/components/ScoreDrilldownPopover";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ROW_HELP_TEXT } from "../tender-executive/helpers/stage-matrix-help";
@@ -163,6 +164,31 @@ export default function TeamLeaderPerformance() {
 
         return tendersByKpi[selectedMetric] ?? [];
     }, [outcomes, selectedMetric]);
+
+    const renderMemberDrilldown = (content: ReactNode, tenders: TeamMemberTenderRow[], title: string, className?: string) => {
+        if (tenders.length === 0) {
+            return <span className={className}>{content}</span>;
+        }
+
+        return (
+            <ScoreDrilldownPopover
+                title={title}
+                tenders={tenders.map(t => ({
+                    tenderId: t.tenderId,
+                    tenderNo: t.tenderNo,
+                    tenderName: t.tenderName,
+                    value: t.value,
+                    date: t.date,
+                    status: t.status,
+                }))}
+                trigger={
+                    <button type="button" className={`cursor-pointer hover:underline ${className ?? ""}`}>
+                        {content}
+                    </button>
+                }
+            />
+        );
+    };
 
     const renderKpiCard = (kpi: KpiItem) => {
         const isSelected = selectedMetric === kpi.key;
@@ -409,10 +435,30 @@ export default function TeamLeaderPerformance() {
                                         teamMembers.map(member => (
                                             <TableRow key={member.id}>
                                                 <TableCell className="font-medium">{member.name}</TableCell>
-                                                <TableCell className="text-right font-semibold">{member.bid}</TableCell>
-                                                <TableCell className="text-right font-semibold">{formatCurrency(member.bidValue)}</TableCell>
-                                                <TableCell className="text-right font-semibold text-emerald-600">{formatCurrency(member.wonValue)}</TableCell>
-                                                <TableCell className="text-right font-semibold text-red-600">{formatCurrency(member.lostValue)}</TableCell>
+                                                <TableCell className="text-right font-semibold">
+                                                    {renderMemberDrilldown(member.bid, member.tenders, `${member.name} · Tenders Bid`)}
+                                                </TableCell>
+                                                <TableCell className="text-right font-semibold">
+                                                    {renderMemberDrilldown(
+                                                        formatCurrency(member.bidValue),
+                                                        member.tenders,
+                                                        `${member.name} · Bid Value`
+                                                    )}
+                                                </TableCell>
+                                                <TableCell className="text-right font-semibold text-emerald-600">
+                                                    {renderMemberDrilldown(
+                                                        formatCurrency(member.wonValue),
+                                                        member.tenders.filter(t => t.bucket === "WON"),
+                                                        `${member.name} · Won Value`
+                                                    )}
+                                                </TableCell>
+                                                <TableCell className="text-right font-semibold text-red-600">
+                                                    {renderMemberDrilldown(
+                                                        formatCurrency(member.lostValue),
+                                                        member.tenders.filter(t => t.bucket === "LOST"),
+                                                        `${member.name} · Lost Value`
+                                                    )}
+                                                </TableCell>
                                             </TableRow>
                                         ))
                                     )}

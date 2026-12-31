@@ -7,6 +7,7 @@ import { tenderInfos } from "@db/schemas/tendering/tenders.schema";
 import { bidSubmissions } from "@/db/schemas/tendering/bid-submissions.schema";
 import { tenderCostingSheets } from "@/db/schemas/tendering/tender-costing-sheets.schema";
 import { tenderCostingDetails } from "@/db/schemas/tendering/tender-costing-details.schema";
+import { statuses } from "@db/schemas/master/statuses.schema";
 import { timerTrackers } from "@db/schemas/workflow/timer.schema";
 import { TenderListQuery } from "../tender-executive-performance/zod/tender.dto";
 import { TenderOutcomeStatus } from "../tender-executive-performance/zod/stage-performance.type";
@@ -51,6 +52,16 @@ export interface StageDrilldownItem {
     meta?: Record<string, string>;
 }
 
+export interface TeamMemberTenderRow {
+    tenderId: number;
+    tenderNo: string;
+    tenderName: string;
+    value: number;
+    date: string;
+    status: string | null;
+    bucket: TenderKpiBucket;
+}
+
 export interface TeamMemberBidRow {
     id: number;
     name: string;
@@ -58,6 +69,7 @@ export interface TeamMemberBidRow {
     bidValue: number;
     wonValue: number;
     lostValue: number;
+    tenders: TeamMemberTenderRow[];
 }
 
 const IST_OFFSET = "+05:30";
@@ -916,15 +928,21 @@ export class TeamLeaderPerformanceService {
 
         const tenders = await this.db
             .select({
+                id: tenderInfos.id,
+                tenderNo: tenderInfos.tenderNo,
+                tenderName: tenderInfos.tenderName,
                 teamMember: tenderInfos.teamMember,
                 status: tenderInfos.status,
+                statusName: statuses.name,
                 gstValues: tenderInfos.gstValues,
                 finalBiddingPrice: latestBidSq.finalBiddingPrice,
                 costingFinalPrice: approvedCostingSq.finalPrice,
+                submittedAt: latestBidSq.submittedAt,
             })
             .from(tenderInfos)
             .innerJoin(latestBidSq, eq(latestBidSq.tenderId, tenderInfos.id))
             .leftJoin(approvedCostingSq, eq(approvedCostingSq.tenderId, tenderInfos.id))
+            .leftJoin(statuses, eq(statuses.id, tenderInfos.status))
             .where(and(inArray(tenderInfos.teamMember, memberIds), eq(tenderInfos.deleteStatus, 0), gte(latestBidSq.submittedAt, from), lte(latestBidSq.submittedAt, to)));
 
         /* ----------------------------------------
@@ -940,6 +958,7 @@ export class TeamLeaderPerformanceService {
                 bidValue: 0,
                 wonValue: 0,
                 lostValue: 0,
+                tenders: [],
             });
         }
 
@@ -957,6 +976,15 @@ export class TeamLeaderPerformanceService {
 
             row.bid++;
             row.bidValue += value;
+            row.tenders.push({
+                tenderId: tender.id,
+                tenderNo: tender.tenderNo ?? `Tender #${tender.id}`,
+                tenderName: tender.tenderName ?? "Tender name unavailable",
+                value,
+                date: new Date(tender.submittedAt).toISOString(),
+                status: tender.statusName ?? null,
+                bucket: kpi,
+            });
 
             if (kpi === "WON") {
                 row.wonValue += value;

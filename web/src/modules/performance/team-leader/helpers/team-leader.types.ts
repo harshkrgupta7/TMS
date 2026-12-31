@@ -91,6 +91,16 @@ export interface ExecutiveScoring {
     total: number;
 }
 
+export interface TeamMemberTenderRow {
+    tenderId: number;
+    tenderNo: string;
+    tenderName: string;
+    value: number;
+    date: string;
+    status: string | null;
+    bucket: TenderKpiKey;
+}
+
 export interface TeamMemberBidRow {
     id: number;
     name: string;
@@ -98,4 +108,5 @@ export interface TeamMemberBidRow {
     bidValue: number;
     wonValue: number;
     lostValue: number;
+    tenders: TeamMemberTenderRow[];
 }
