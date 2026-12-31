@@ -7,7 +7,8 @@ import { tenderInfos } from "@db/schemas/tendering/tenders.schema";
 import { bidSubmissions } from "@/db/schemas/tendering/bid-submissions.schema";
 import { tenderCostingSheets } from "@/db/schemas/tendering/tender-costing-sheets.schema";
 import { tenderCostingDetails } from "@/db/schemas/tendering/tender-costing-details.schema";
-import { statuses } from "@db/schemas/master/statuses.schema";
+import { tenderResults } from "@/db/schemas/tendering/tender-result.schema";
+import { tenderResultDetails } from "@/db/schemas/tendering/tender-result-details.schema";
 import { timerTrackers } from "@db/schemas/workflow/timer.schema";
 import { TenderListQuery } from "../tender-executive-performance/zod/tender.dto";
 import { TenderOutcomeStatus } from "../tender-executive-performance/zod/stage-performance.type";
@@ -79,6 +80,24 @@ function istDayBounds(fromDate: string, toDate: string): { start: Date; end: Dat
         start: new Date(`${fromDate}T00:00:00${IST_OFFSET}`),
         end: new Date(`${toDate}T23:59:59.999${IST_OFFSET}`),
     };
+}
+
+function resolveTeamMemberBucket(resultStatus: string | null, resultDetail: string | null): TenderKpiBucket {
+    const candidates = [resultStatus, resultDetail].filter((value): value is string => !!value && value.trim().length > 0).map(value => value.trim().toLowerCase());
+
+    for (const value of candidates) {
+        if (value === "won" || value.startsWith("won ") || value.startsWith("won(") || value.startsWith("won -")) return "WON";
+    }
+
+    for (const value of candidates) {
+        if (value === "lost" || value.startsWith("lost ") || value.startsWith("lost -") || value.includes("cancel")) return "LOST";
+    }
+
+    for (const value of candidates) {
+        if (value.includes("disqualif")) return "DISQUALIFIED";
+    }
+
+    return "RESULT_AWAITED";
 }
 
 function getWeekNumber(date: Date): number {
@@ -926,14 +945,28 @@ export class TeamLeaderPerformanceService {
             .groupBy(tenderCostingSheets.tenderId)
             .as("approved_costing");
 
+        const latestResultSq = this.db
+            .selectDistinctOn([tenderResults.tenderId], {
+                tenderId: tenderResults.tenderId,
+                status: tenderResults.status,
+                detailResult: sql<
+                    string | null
+                >`(SELECT trd.result FROM ${tenderResultDetails} trd WHERE trd.tender_result_id = ${tenderResults.id} AND trd.result IS NOT NULL ORDER BY trd.id DESC LIMIT 1)`.as(
+                    "detailResult"
+                ),
+            })
+            .from(tenderResults)
+            .orderBy(tenderResults.tenderId, desc(tenderResults.createdAt), desc(tenderResults.id))
+            .as("latest_tender_result");
+
         const tenders = await this.db
             .select({
                 id: tenderInfos.id,
                 tenderNo: tenderInfos.tenderNo,
                 tenderName: tenderInfos.tenderName,
                 teamMember: tenderInfos.teamMember,
-                status: tenderInfos.status,
-                statusName: statuses.name,
+                resultStatus: latestResultSq.status,
+                resultDetail: latestResultSq.detailResult,
                 gstValues: tenderInfos.gstValues,
                 finalBiddingPrice: latestBidSq.finalBiddingPrice,
                 costingFinalPrice: approvedCostingSq.finalPrice,
@@ -942,7 +975,7 @@ export class TeamLeaderPerformanceService {
             .from(tenderInfos)
             .innerJoin(latestBidSq, eq(latestBidSq.tenderId, tenderInfos.id))
             .leftJoin(approvedCostingSq, eq(approvedCostingSq.tenderId, tenderInfos.id))
-            .leftJoin(statuses, eq(statuses.id, tenderInfos.status))
+            .leftJoin(latestResultSq, eq(latestResultSq.tenderId, tenderInfos.id))
             .where(and(inArray(tenderInfos.teamMember, memberIds), eq(tenderInfos.deleteStatus, 0), gte(latestBidSq.submittedAt, from), lte(latestBidSq.submittedAt, to)));
 
         /* ----------------------------------------
@@ -972,7 +1005,7 @@ export class TeamLeaderPerformanceService {
             const costingPrice = Number(tender.costingFinalPrice ?? 0);
             const value = bidPrice != null ? bidPrice : costingPrice > 0 ? costingPrice : Number(tender.gstValues ?? 0);
 
-            const kpi = mapStatusToKpi(Number(tender.status));
+            const kpi = resolveTeamMemberBucket(tender.resultStatus ?? null, tender.resultDetail ?? null);
 
             row.bid++;
             row.bidValue += value;
@@ -982,7 +1015,7 @@ export class TeamLeaderPerformanceService {
                 tenderName: tender.tenderName ?? "Tender name unavailable",
                 value,
                 date: new Date(tender.submittedAt).toISOString(),
-                status: tender.statusName ?? null,
+                status: tender.resultStatus ?? "Result Awaited",
                 bucket: kpi,
             });
 
